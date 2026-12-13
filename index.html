@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101827">
+  <title>UPGRADE — Mini App</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root { color-scheme: dark; --bg:#0b1220; --panel:#151f30; --muted:#93a4ba; --blue:#3978f6; --line:#26354b; }
+    * { box-sizing:border-box; }
+    body { margin:0; min-height:100vh; padding:20px 16px calc(24px + env(safe-area-inset-bottom)); background:radial-gradient(ellipse at 50% -20%,#263d68 0%,#101a2b 38%,var(--bg) 75%); color:#f8fafc; font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif; }
+    .app { max-width:480px; margin:0 auto; }
+    header { display:flex; align-items:center; justify-content:space-between; margin:8px 2px 22px; }
+    .logo { font-size:22px; font-weight:900; letter-spacing:2px; }
+    .pill { font-size:11px; color:#7ee7ae; border:1px solid #28644b; background:#123528; padding:6px 10px; border-radius:99px; }
+    .balance { background:linear-gradient(135deg,#1d2c43,#172337); border:1px solid #2a3b54; border-radius:20px; padding:18px; text-align:center; box-shadow:0 12px 35px #0003; }
+    .eyebrow { color:var(--muted); font-size:11px; letter-spacing:1.5px; font-weight:700; }
+    .coins { font-size:34px; font-weight:900; margin-top:5px; color:#ffd166; }
+    .card { margin-top:16px; padding:20px; background:linear-gradient(145deg,#19263a,#131d2d); border:1px solid var(--line); border-radius:22px; }
+    .item-icon { width:92px; height:92px; margin:0 auto 12px; display:grid; place-items:center; border-radius:25px; background:linear-gradient(145deg,#30486b,#1d2b42); font-size:48px; box-shadow:inset 0 1px #ffffff20,0 12px 24px #0003; }
+    .item-name { text-align:center; font-size:19px; font-weight:800; }
+    .level { text-align:center; color:var(--muted); font-size:13px; margin-top:5px; }
+    .stats { display:flex; justify-content:space-between; margin:20px 0 9px; font-size:13px; color:#cbd5e1; }
+    .track { height:8px; border-radius:20px; background:#2b3a50; overflow:hidden; }
+    .fill { height:100%; width:0%; background:linear-gradient(90deg,#27c77a,#a3ef7b); border-radius:20px; transition:width .25s; }
+    .upgrade { width:100%; margin-top:20px; border:0; border-radius:15px; padding:16px; color:white; font-size:16px; font-weight:850; background:linear-gradient(135deg,#4388ff,#2860dc); box-shadow:0 8px 22px #2860dc55; cursor:pointer; }
+    .upgrade:active { transform:scale(.985); }
+    .upgrade:disabled { opacity:.45; cursor:not-allowed; }
+    .cost { display:block; font-size:12px; font-weight:600; opacity:.85; margin-top:4px; }
+    .message { min-height:22px; text-align:center; color:#a8c7ff; font-size:13px; margin-top:12px; }
+    .tabs { display:grid; grid-template-columns:repeat(3,1fr); gap:9px; margin-top:16px; }
+    .tab { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:13px 5px; text-align:center; color:#dce6f4; font-size:12px; }
+    .tab b { display:block; font-size:20px; margin-bottom:5px; }
+    .hint { text-align:center; color:#71839b; font-size:11px; margin:17px 5px 0; line-height:1.5; }
+    .reset { display:block; margin:12px auto 0; background:none; border:0; color:#71839b; text-decoration:underline; font-size:11px; }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header><div class="logo">⚡ UPGRADE</div><div class="pill">● ONLINE</div></header>
+    <section class="balance">
+      <div class="eyebrow">ТВОЙ БАЛАНС</div>
+      <div class="coins"><span id="coins">1 000</span> 🪙</div>
+    </section>
+    <section class="card">
+      <div class="item-icon">⚔️</div>
+      <div class="item-name">Железный меч</div>
+      <div class="level">Уровень улучшения <b id="level">1</b></div>
+      <div class="stats"><span>Прочность</span><b id="power">10</b></div>
+      <div class="track"><div class="fill" id="progress"></div></div>
+      <button class="upgrade" id="upgrade">⬆️ УЛУЧШИТЬ <span class="cost">Стоимость: <span id="cost">100</span> 🪙 · Шанс: <span id="chance">90</span>%</span></button>
+      <div class="message" id="message" aria-live="polite">Улучши меч и сделай его сильнее!</div>
+    </section>
+    <nav class="tabs">
+      <div class="tab"><b>⚔️</b>Апгрейд</div>
+      <div class="tab"><b>🎒</b>Инвентарь</div>
+      <div class="tab"><b>🏆</b>Рейтинг</div>
+    </nav>
+    <p class="hint">Демо-версия: прогресс сохраняется на этом устройстве. Монеты игровые и не имеют денежной стоимости.</p>
+    <button class="reset" id="reset">Сбросить демо-прогресс</button>
+  </main>
+<script>
+(() => {
+  const tg = window.Telegram?.WebApp;
+  try { tg?.ready(); tg?.expand(); } catch (_) {}
+  const $ = id => document.getElementById(id);
+  const defaults = { coins: 1000, level: 1 };
+  let state;
+  try { state = JSON.parse(localStorage.getItem('upgrade-demo-save')) || {...defaults}; }
+  catch (_) { state = {...defaults}; }
+  const costFor = level => Math.floor(100 * Math.pow(1.42, level - 1));
+  const chanceFor = level => Math.max(15, 90 - (level - 1) * 4);
+  function save() { try { localStorage.setItem('upgrade-demo-save', JSON.stringify(state)); } catch (_) {} }
+  function render() {
+    const cost = costFor(state.level);
+    $('coins').textContent = state.coins.toLocaleString('ru-RU');
+    $('level').textContent = state.level;
+    $('power').textContent = state.level * 10;
+    $('cost').textContent = cost.toLocaleString('ru-RU');
+    $('chance').textContent = chanceFor(state.level);
+    $('progress').style.width = `${Math.min(100, state.level * 5)}%`;
+    $('upgrade').disabled = state.coins < cost;
+  }
+  $('upgrade').addEventListener('click', () => {
+    const cost = costFor(state.level);
+    if (state.coins < cost) { $('message').textContent = 'Не хватает монет. Сбрось демо-прогресс для теста.'; return; }
+    state.coins -= cost;
+    if (Math.random() * 100 < chanceFor(state.level)) {
+      state.level++;
+      $('message').textContent = '✨ Успех! Меч стал сильнее.';
+      try { tg?.HapticFeedback?.notificationOccurred('success'); } catch (_) {}
+    } else {
+      $('message').textContent = '💥 Неудача! Попробуй ещё раз.';
+      try { tg?.HapticFeedback?.notificationOccurred('error'); } catch (_) {}
+    }
+    save(); render();
+  });
+  $('reset').addEventListener('click', () => {
+    state = {...defaults}; save(); render();
+    $('message').textContent = 'Демо-прогресс сброшен.';
+  });
+  render();
+})();
+</script>
+</body>
+</html>
